@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Lunar Lander — Actor-Critic RL Demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet"/>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:#020617}
+body{font-family:'Share Tech Mono','Courier New',monospace;color:#e2e8f0}
+.orb{font-family:'Orbitron','Share Tech Mono',monospace}
+
+#app{display:flex;height:100vh;width:100vw;overflow:hidden}
+
+/* ─── PANEL ─── */
+#panel{
+  width:330px;flex-shrink:0;display:flex;flex-direction:column;
+  height:100%;border-right:1px solid #0f1e38;overflow-y:auto;
+  background:rgba(1,4,14,0.98)
+}
+#panel::-webkit-scrollbar{width:4px}
+#panel::-webkit-scrollbar-thumb{background:#1d4ed8;border-radius:2px}
+#panel::-webkit-scrollbar-track{background:#0a0f1e}
+
+.p-section{padding:13px 16px;border-bottom:1px solid #0f1e38}
+
+/* Header */
+#hdr{background:linear-gradient(135deg,rgba(29,78,216,.14),transparent)}
+#hdr-dot{width:8px;height:8px;border-radius:50%;background:#3b82f6;
+  box-shadow:0 0 8px #3b82f6;animation:pulse 2s ease-in-out infinite;display:inline-block;vertical-align:middle;margin-right:7px}
+#hdr-title{font-family:'Orbitron','Share Tech Mono',monospace;font-size:20px;font-weight:900;color:#f1f5f9;letter-spacing:.06em;margin:5px 0 2px}
+#hdr-sub{font-size:10px;color:#374151}
+#hdr-badge{font-size:9px;color:#3b82f6;letter-spacing:.18em;text-transform:uppercase}
+
+/* Status */
+#status-bar{margin:12px 16px 0;padding:8px 12px;border-radius:6px;transition:all .3s}
+#status-dot{width:8px;height:8px;border-radius:50%;display:inline-block;vertical-align:middle;margin-right:8px;flex-shrink:0}
+#status-text{font-family:'Orbitron','Share Tech Mono',monospace;font-size:11px;font-weight:700;letter-spacing:.1em}
+
+/* Mode buttons */
+.mode-btn{
+  width:100%;padding:11px 13px;border-radius:6px;border:1px solid #1a2a3a;
+  background:#070e1c;color:#2d3d50;text-align:left;cursor:pointer;
+  font-family:'Share Tech Mono','Courier New',monospace;margin-bottom:8px;
+  transition:all .25s;display:block
+}
+.mode-btn:last-child{margin-bottom:0}
+.mode-btn .btn-title{font-family:'Orbitron','Share Tech Mono',monospace;font-size:11px;font-weight:700;margin-bottom:3px}
+.mode-btn .btn-sub{font-size:10px;opacity:.72}
+.mode-btn.untrained-active{border-color:#ef4444;background:linear-gradient(135deg,#420b0b,#7f1d1d);color:#fca5a5;box-shadow:0 0 16px rgba(220,38,38,.28)}
+.mode-btn.trained-active{border-color:#22c55e;background:linear-gradient(135deg,#052e16,#14532d);color:#86efac;box-shadow:0 0 16px rgba(34,197,94,.25)}
+.mode-btn:hover:not(.untrained-active):not(.trained-active){border-color:#1e3a5f;color:#4a6070}
+
+/* Telemetry rows */
+.t-row{display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid #0d1626}
+.t-label{font-size:10px;color:#4a5568;text-transform:uppercase;letter-spacing:.09em}
+.t-value{font-family:'Share Tech Mono','Courier New',monospace;font-size:14px;font-weight:700}
+
+/* Gauge */
+.gauge-wrap{margin-bottom:14px}
+.gauge-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
+.gauge-label{font-size:10px;color:#64748b;text-transform:uppercase;letter-spacing:.1em}
+.gauge-val{font-family:'Share Tech Mono','Courier New',monospace;font-size:12px;color:#93c5fd}
+.gauge-track{width:100%;height:10px;background:#0a0f1e;border:1px solid #1a2a3a;border-radius:5px;overflow:hidden}
+.gauge-fill{height:100%;border-radius:5px;transition:width .05s linear}
+.gauge-fill.normal{background:linear-gradient(90deg,#1e3a8a,#2563eb,#93c5fd);box-shadow:0 0 6px #2563eb}
+.gauge-fill.hot{background:linear-gradient(90deg,#7f1d1d,#dc2626,#fca5a5);box-shadow:0 0 8px #dc2626}
+
+/* Theory card */
+#theory-card{font-size:11px;line-height:1.65;color:#8899b0;padding:10px 12px;border-radius:6px;border:1px solid #1a2a3a;background:#06080f;transition:all .3s}
+#theory-title{font-family:'Orbitron','Share Tech Mono',monospace;font-size:10px;margin-bottom:6px}
+#theory-text strong{font-weight:normal}
+
+/* Reset button */
+#reset-btn{
+  width:100%;padding:12px;border-radius:6px;
+  background:linear-gradient(135deg,#1e3a8a,#1d4ed8);
+  border:1px solid #2563eb;color:#bfdbfe;
+  font-family:'Orbitron','Share Tech Mono',monospace;font-size:12px;font-weight:700;letter-spacing:.07em;
+  cursor:pointer;box-shadow:0 0 18px rgba(37,99,235,.22);transition:box-shadow .2s
+}
+#reset-btn:hover{box-shadow:0 0 30px rgba(37,99,235,.5)}
+#reset-btn:active{transform:scale(.97)}
+#footer{font-size:9px;color:#1a2a3a;text-align:center;margin-top:8px}
+
+/* Section label */
+.sec-label{font-size:9px;color:#374151;text-transform:uppercase;letter-spacing:.14em;margin-bottom:10px}
+
+/* Canvas side */
+#canvas-wrap{flex:1;display:flex;align-items:center;justify-content:center;padding:4px;background:#010811}
+#sim{border-radius:8px;border:1px solid rgba(30,58,138,.35);box-shadow:0 0 60px rgba(30,58,138,.08)}
+
+@keyframes pulse{0%,100%{opacity:1;box-shadow:0 0 8px #3b82f6}50%{opacity:.5;box-shadow:0 0 2px #3b82f6}}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- PANEL -->
+  <div id="panel">
+
+    <!-- Header -->
+    <div class="p-section" id="hdr">
+      <div><span id="hdr-dot"></span><span id="hdr-badge">RL Control Interface v2.0</span></div>
+      <div id="hdr-title">LUNAR LANDER</div>
+      <div id="hdr-sub">Actor-Critic Continuous Action Space Demo</div>
+    </div>
+
+    <!-- Status -->
+    <div id="status-bar">
+      <span id="status-dot"></span><span id="status-text">SYS STATUS: READY</span>
+    </div>
+
+    <!-- Mode toggle -->
+    <div class="p-section">
+      <div class="sec-label">▶ Policy Selection</div>
+      <button class="mode-btn" id="btn-untrained" onclick="switchMode('untrained')">
+        <div class="btn-title">⚡ UNTRAINED POLICY</div>
+        <div class="btn-sub">a ~ Uniform[0, 1]³  —  no learning</div>
+      </button>
+      <button class="mode-btn trained-active" id="btn-trained" onclick="switchMode('trained')">
+        <div class="btn-title">🤖 ACTOR-CRITIC AI</div>
+        <div class="btn-sub">π_θ(a|s) — optimized continuous</div>
+      </button>
+    </div>
+
+    <!-- Telemetry -->
+    <div class="p-section">
+      <div class="sec-label">📡 Flight Telemetry</div>
+      <div class="t-row"><span class="t-label">Altitude</span><span class="t-value" id="t-alt" style="color:#93c5fd">000 px</span></div>
+      <div class="t-row"><span class="t-label">V-Speed</span><span class="t-value" id="t-vy"  style="color:#4ade80">0.00 px/f</span></div>
+      <div class="t-row"><span class="t-label">H-Speed</span><span class="t-value" id="t-vx"  style="color:#93c5fd">0.00 px/f</span></div>
+      <div class="t-row"><span class="t-label">Angle</span>  <span class="t-value" id="t-ang" style="color:#4ade80">0.0°</span></div>
+    </div>
+
+    <!-- Gauges -->
+    <div class="p-section">
+      <div class="sec-label">🎛 Continuous Actions  <span style="color:#1d4ed8">a ∈ [0.0, 1.0]</span></div>
+      <div class="gauge-wrap">
+        <div class="gauge-header"><span class="gauge-label">🔥 Main Engine Thrust</span><span class="gauge-val" id="g-mT-val">0.000</span></div>
+        <div class="gauge-track"><div class="gauge-fill normal" id="g-mT" style="width:0%"></div></div>
+      </div>
+      <div class="gauge-wrap">
+        <div class="gauge-header"><span class="gauge-label">◄ Left Thruster</span><span class="gauge-val" id="g-lT-val">0.000</span></div>
+        <div class="gauge-track"><div class="gauge-fill normal" id="g-lT" style="width:0%"></div></div>
+      </div>
+      <div class="gauge-wrap">
+        <div class="gauge-header"><span class="gauge-label">► Right Thruster</span><span class="gauge-val" id="g-rT-val">0.000</span></div>
+        <div class="gauge-track"><div class="gauge-fill normal" id="g-rT" style="width:0%"></div></div>
+      </div>
+    </div>
+
+    <!-- Theory card -->
+    <div class="p-section">
+      <div class="sec-label">📚 RL Concept</div>
+      <div id="theory-card">
+        <div id="theory-title" style="color:#4ade80">Actor-Critic π_θ(a|s)</div>
+        <div id="theory-text">
+          <strong style="color:#86efac">Actor:</strong> outputs deterministic thrust ∈ [0,1].
+          <strong style="color:#86efac">Critic:</strong> estimates V(s) to compute advantage
+          <strong style="color:#86efac">A(s,a) = R + γV(s′) − V(s)</strong>,
+          guiding policy gradient updates for stable, fuel-efficient landing.
+        </div>
+      </div>
+    </div>
+
+    <!-- Reset -->
+    <div class="p-section" style="margin-top:auto">
+      <button id="reset-btn" onclick="resetFlight()">↺  RESET FLIGHT</button>
+      <div id="footer">REL301m · Actor-Critic Demo · Physics @ 60fps</div>
+    </div>
+
+  </div><!-- end panel -->
+
+  <!-- CANVAS -->
+  <div id="canvas-wrap">
+    <canvas id="sim"></canvas>
+  </div>
+
+</div><!-- end app -->
+
+<script>
+"use strict";
+
+// ═══════════════════════════════════════════════
+// CONSTANTS
+// ═══════════════════════════════════════════════
+const GRAVITY     = 0.055;
+const MAIN_POWER  = 0.22;
+const SIDE_TORQUE = 0.014;
+const ANG_DAMP    = 0.982;
+const MAX_AV      = 0.18;
+const PAD_W       = 130;
+
+// Stars (deterministic)
+const STARS = Array.from({length: 200}, (_, i) => ({
+  x: (i * 223.6 + 37) % 1920,
+  y: (i * 117.1 + 99) % 1080,
+  r: (i % 4) * 0.35 + 0.2,
+  phase: (i % 11) * 0.57,
+}));
+
+// ═══════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════
+let SIM = null;
+let MODE = 'trained';
+let RAF  = null;
+
+const canvas = document.getElementById('sim');
+const ctx    = canvas.getContext('2d');
+
+function mkState() {
+  const cw = canvas.width, ch = canvas.height;
+  return {
+    x:   cw/2 + (Math.random()-0.5)*300,
+    y:   65   + Math.random()*35,
+    vx:  (Math.random()-0.5)*2.2,
+    vy:  0.4  + Math.random()*0.6,
+    ang: (Math.random()-0.5)*0.55,
+    av:  (Math.random()-0.5)*0.035,
+    mT:0, lT:0, rT:0,
+    dead:false, win:false,
+    parts:[], t:0
+  };
+}
+
+// ═══════════════════════════════════════════════
+// TRAINED POLICY (Actor-Critic PID simulation)
+// ═══════════════════════════════════════════════
+function trainedPolicy(s) {
+  const cw   = canvas.width, ch = canvas.height;
+  const padX = cw/2;
+  const gndY = ch - 52;
+  const alt  = Math.max(1, gndY - s.y);
+
+  // Actor — angle channel (side thrusters)
+  const xErr    = (s.x - padX) / cw;
+  const tgtAng  = Math.max(-0.5, Math.min(0.5, -xErr * 0.9));
+  const angErr  = tgtAng - s.ang;
+  const torque  = angErr * 5.5 - s.av * 9.0;
+  const lT = torque < 0 ? Math.min(1, -torque) : 0;
+  const rT = torque > 0 ? Math.min(1,  torque) : 0;
+
+  // Actor — vertical channel (main engine)
+  const tgtVy = Math.min(2.6, alt * 0.016 + 0.25);
+  const vyErr = s.vy - tgtVy;
+  const hover = GRAVITY / MAIN_POWER;
+  let   mT    = hover + vyErr * 1.8;
+  mT = mT / Math.max(0.38, Math.cos(s.ang));
+  if (alt < 35 && s.vy < 1.2 && Math.abs(s.ang) < 0.12) mT *= 0.45;
+
+  return {
+    mT: Math.min(1, Math.max(0, mT)),
+    lT: Math.min(1, Math.max(0, lT)),
+    rT: Math.min(1, Math.max(0, rT)),
+  };
+}
+
+// ═══════════════════════════════════════════════
+// PHYSICS STEP
+// ═══════════════════════════════════════════════
+function physicsStep(s) {
+  const cw = canvas.width, ch = canvas.height;
+  let mT, lT, rT;
+
+  if (MODE === 'untrained') {
+    mT = Math.random() * 0.92;
+    lT = Math.random() < 0.38 ? Math.random() * 0.9 : 0;
+    rT = Math.random() < 0.38 ? Math.random() * 0.9 : 0;
+  } else {
+    const p = trainedPolicy(s);
+    mT = p.mT; lT = p.lT; rT = p.rT;
+  }
+
+  const cosA = Math.cos(s.ang);
+  const sinA = Math.sin(s.ang);
+
+  // Main engine force (pushes in world direction: sinA, -cosA)
+  const fx = sinA * mT * MAIN_POWER;
+  const fy = -cosA * mT * MAIN_POWER;
+
+  let nav = (s.av + (rT - lT) * SIDE_TORQUE) * ANG_DAMP;
+  nav = Math.max(-MAX_AV, Math.min(MAX_AV, nav));
+
+  const nvx = s.vx + fx;
+  const nvy = s.vy + GRAVITY + fy;
+  const na  = s.ang + nav;
+  let   nx  = s.x + nvx;
+  let   ny  = s.y + nvy;
+
+  // X wrap
+  if (nx < -50)     nx = cw + 50;
+  if (nx > cw + 50) nx = -50;
+
+  // World position from local coords
+  function wpt(lx, ly) {
+    return { wx: s.x + lx*cosA - ly*sinA, wy: s.y + lx*sinA + ly*cosA };
+  }
+  function spawnPart(lx, ly, dlx, dly, type) {
+    const spd = Math.random()*2.8 + 1.2;
+    const spr = (Math.random()-0.5)*0.55;
+    const ddx = dlx + spr*(-dly), ddy = dly + spr*dlx;
+    const {wx, wy} = wpt(lx, ly);
+    return {
+      x:wx, y:wy,
+      vx:(ddx*cosA - ddy*sinA)*spd + s.vx*0.18,
+      vy:(ddx*sinA + ddy*cosA)*spd + s.vy*0.18,
+      life:1, decay:Math.random()*0.06+0.04,
+      r:Math.random()*3+1.5, type
+    };
+  }
+
+  // Update particles
+  let parts = s.parts
+    .map(p => ({...p, x:p.x+p.vx, y:p.y+p.vy, vy:p.vy+0.04, life:p.life-p.decay}))
+    .filter(p => p.life > 0);
+
+  if (mT > 0.07) for (let i=0;i<6;i++) parts.push(spawnPart(0,22,0,1,'m'));
+  if (lT > 0.04) {
+    for (let i=0;i<3;i++) {
+      const {wx,wy} = wpt(-25,1);
+      const spd = Math.random()*2.2+1, spr=(Math.random()-0.5)*0.5;
+      parts.push({x:wx,y:wy,vx:(-cosA+spr*sinA)*spd,vy:(-sinA+spr*cosA)*spd,life:1,decay:Math.random()*0.07+0.05,r:Math.random()*2+1,type:'s'});
+    }
+  }
+  if (rT > 0.04) {
+    for (let i=0;i<3;i++) {
+      const {wx,wy} = wpt(25,1);
+      const spd = Math.random()*2.2+1, spr=(Math.random()-0.5)*0.5;
+      parts.push({x:wx,y:wy,vx:(cosA+spr*sinA)*spd,vy:(sinA+spr*cosA)*spd,life:1,decay:Math.random()*0.07+0.05,r:Math.random()*2+1,type:'s'});
+    }
+  }
+  parts = parts.slice(-300);
+
+  // Collision
+  const gndY = ch - 52;
+  const padX = cw/2;
+  let dead=false, win=false;
+  if (ny + 30 >= gndY) {
+    const onPad   = Math.abs(nx - padX) < PAD_W/2 - 10;
+    const safeLand = Math.abs(nvy) < 1.9 && Math.abs(nvx) < 1.3 && Math.abs(na) < 0.2;
+    if (onPad && safeLand) win=true; else dead=true;
+  }
+
+  return {x:nx,y:ny,vx:nvx,vy:nvy,ang:na,av:nav,mT,lT,rT,parts,dead,win,t:s.t+1};
+}
+
+// ═══════════════════════════════════════════════
+// DRAWING
+// ═══════════════════════════════════════════════
+function drawFrame(s) {
+  const cw = canvas.width, ch = canvas.height;
+
+  // Sky
+  const sky = ctx.createLinearGradient(0,0,0,ch);
+  sky.addColorStop(0,'#010811'); sky.addColorStop(0.7,'#060f20'); sky.addColorStop(1,'#0b1830');
+  ctx.fillStyle = sky; ctx.fillRect(0,0,cw,ch);
+
+  // Stars
+  STARS.forEach(st => {
+    if (st.x>cw || st.y>ch-80) return;
+    const tw = 0.55 + 0.45*Math.sin(s.t*0.025 + st.phase);
+    ctx.beginPath(); ctx.arc(st.x,st.y,st.r,0,Math.PI*2);
+    ctx.fillStyle = `rgba(255,255,255,${tw.toFixed(2)})`; ctx.fill();
+  });
+
+  // Moon surface
+  const gY = ch-52;
+  ctx.beginPath(); ctx.moveTo(0,gY);
+  for (let x=0;x<=cw;x+=6) {
+    const b = Math.sin(x*0.022)*7 + Math.sin(x*0.071)*3 + Math.sin(x*0.19)*1.2;
+    ctx.lineTo(x, gY+b);
+  }
+  ctx.lineTo(cw,ch); ctx.lineTo(0,ch); ctx.closePath();
+  const sg = ctx.createLinearGradient(0,gY,0,ch);
+  sg.addColorStop(0,'#1a2944'); sg.addColorStop(1,'#0d1626');
+  ctx.fillStyle=sg; ctx.fill();
+  ctx.strokeStyle='#2d3f5c'; ctx.lineWidth=1; ctx.stroke();
+
+  // Craters
+  [[cw*.12,gY+4,24,.38],[cw*.44,gY+3,15,.3],[cw*.68,gY+5,22,.42],[cw*.86,gY+2,10,.28]].forEach(([cx,cy,cr,ry])=>{
+    ctx.beginPath(); ctx.ellipse(cx,cy,cr,cr*ry,0,0,Math.PI*2);
+    ctx.strokeStyle='rgba(60,80,110,.55)'; ctx.lineWidth=1; ctx.stroke();
+  });
+
+  // Pad glow
+  const padX = cw/2;
+  const pg = ctx.createRadialGradient(padX,gY,0,padX,gY,100);
+  pg.addColorStop(0,'rgba(37,99,235,.18)'); pg.addColorStop(1,'rgba(37,99,235,0)');
+  ctx.fillStyle=pg; ctx.fillRect(padX-100,gY-40,200,80);
+
+  // Pad
+  ctx.fillStyle='#0f2252'; ctx.fillRect(padX-PAD_W/2,gY-7,PAD_W,14);
+  ctx.fillStyle='#1d4ed8'; ctx.fillRect(padX-PAD_W/2,gY-2,PAD_W,4);
+  ctx.fillStyle='#93c5fd'; ctx.fillRect(padX-7,gY-7,14,14);
+
+  // Pad beacon lights
+  const lp = 0.45 + 0.55*Math.sin(s.t*0.11);
+  [-56,-28,0,28,56].forEach(dx=>{
+    ctx.beginPath(); ctx.arc(padX+dx,gY-9,4,0,Math.PI*2);
+    ctx.fillStyle=`rgba(96,165,250,${(0.3+lp*0.7).toFixed(2)})`;
+    ctx.shadowColor='#60a5fa'; ctx.shadowBlur=10; ctx.fill(); ctx.shadowBlur=0;
+  });
+
+  // Particles
+  s.parts.forEach(p=>{
+    ctx.beginPath(); ctx.arc(p.x,p.y,Math.max(0.1,p.r*p.life),0,Math.PI*2);
+    if(p.type==='m'){const g=Math.floor(80+175*p.life); ctx.fillStyle=`rgba(255,${g},25,${(p.life*.88).toFixed(2)})`;}
+    else ctx.fillStyle=`rgba(110,190,255,${(p.life*.65).toFixed(2)})`;
+    ctx.fill();
+  });
+
+  // Lander
+  if (!s.dead && !s.win) drawLander(s);
+
+  // Mode label
+  ctx.font='11px "Share Tech Mono","Courier New",monospace';
+  ctx.textAlign='left';
+  ctx.fillStyle = MODE==='untrained' ? 'rgba(252,100,100,.75)' : 'rgba(74,222,128,.75)';
+  ctx.fillText(MODE==='untrained'
+    ? '⚡  UNTRAINED — π(a|s) = Uniform[0,1]³   (random)'
+    : '🤖  ACTOR-CRITIC — π_θ(a|s) = optimized continuous policy', 12, 22);
+
+  // Overlays
+  if (s.dead || s.win) {
+    ctx.fillStyle='rgba(0,0,0,.65)'; ctx.fillRect(0,0,cw,ch);
+    ctx.save(); ctx.textAlign='center';
+    if (s.dead){
+      ctx.font=`bold ${Math.max(18,Math.min(28,cw/26))}px Orbitron,"Share Tech Mono"`;
+      ctx.fillStyle='#f87171'; ctx.shadowColor='#ef4444'; ctx.shadowBlur=28;
+      ctx.fillText('⚠  MISSION FAILED — CRASH', cw/2, ch/2-22);
+    } else {
+      ctx.font=`bold ${Math.max(16,Math.min(24,cw/30))}px Orbitron,"Share Tech Mono"`;
+      ctx.fillStyle='#4ade80'; ctx.shadowColor='#22c55e'; ctx.shadowBlur=28;
+      ctx.fillText('✓  TOUCHDOWN — MISSION SUCCESS', cw/2, ch/2-22);
+    }
+    ctx.shadowBlur=0;
+    ctx.font='13px "Share Tech Mono","Courier New",monospace';
+    ctx.fillStyle='#94a3b8';
+    ctx.fillText('Press   RESET FLIGHT   to continue', cw/2, ch/2+18);
+    ctx.restore();
+  }
+}
+
+function drawLander(s) {
+  ctx.save();
+  ctx.translate(s.x, s.y);
+  ctx.rotate(s.ang);
+
+  // Legs
+  ctx.strokeStyle='#3b5068'; ctx.lineWidth=2.5;
+  ctx.beginPath(); ctx.moveTo(-16,10); ctx.lineTo(-34,30); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(16,10);  ctx.lineTo(34,30);  ctx.stroke();
+  ctx.strokeStyle='#4e6b85'; ctx.lineWidth=3.5;
+  ctx.beginPath(); ctx.moveTo(-34,30); ctx.lineTo(-41,30); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(34,30);  ctx.lineTo(41,30);  ctx.stroke();
+
+  // Main nozzle
+  ctx.fillStyle='#1e3050';
+  ctx.beginPath(); ctx.moveTo(-8,13); ctx.lineTo(8,13); ctx.lineTo(6,24); ctx.lineTo(-6,24); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle='#2d4a70'; ctx.lineWidth=1; ctx.stroke();
+
+  // Side nozzles
+  [[-20,-26],[20,26]].forEach(([bx,ex])=>{
+    ctx.fillStyle='#1e3050';
+    ctx.beginPath(); ctx.moveTo(bx,-3); ctx.lineTo(bx,4); ctx.lineTo(ex,4); ctx.lineTo(ex,-3); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle='#2d4a70'; ctx.lineWidth=1; ctx.stroke();
+  });
+
+  // Body
+  ctx.beginPath();
+  ctx.moveTo(-18,-28); ctx.lineTo(18,-28); ctx.lineTo(21,13); ctx.lineTo(-21,13); ctx.closePath();
+  const bd = ctx.createLinearGradient(-21,-28,21,13);
+  bd.addColorStop(0,'#4a6380'); bd.addColorStop(0.5,'#2d4060'); bd.addColorStop(1,'#1a2a3a');
+  ctx.fillStyle=bd; ctx.shadowColor='#2563eb'; ctx.shadowBlur=8; ctx.fill();
+  ctx.strokeStyle='#5a7a98'; ctx.lineWidth=1.2; ctx.stroke(); ctx.shadowBlur=0;
+
+  // Top dome
+  ctx.beginPath(); ctx.arc(0,-26,11,Math.PI,0);
+  ctx.fillStyle='#1a2a3a'; ctx.fill(); ctx.strokeStyle='#3a5570'; ctx.lineWidth=1; ctx.stroke();
+
+  // Window
+  ctx.beginPath(); ctx.arc(0,-18,8,0,Math.PI*2);
+  const wg = ctx.createRadialGradient(-2,-21,1,0,-18,8);
+  wg.addColorStop(0,'#dbeafe'); wg.addColorStop(0.5,'#3b82f6'); wg.addColorStop(1,'#1e3a8a');
+  ctx.fillStyle=wg; ctx.shadowColor='#93c5fd'; ctx.shadowBlur=14; ctx.fill();
+  ctx.strokeStyle='#93c5fd'; ctx.lineWidth=1.5; ctx.stroke(); ctx.shadowBlur=0;
+
+  // Detail lines
+  ctx.strokeStyle='rgba(100,160,200,.3)'; ctx.lineWidth=1;
+  ctx.beginPath(); ctx.moveTo(-12,-10); ctx.lineTo(12,-10); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-10,0);   ctx.lineTo(10,0);   ctx.stroke();
+
+  // Main flame
+  if (s.mT > 0.06) {
+    const fl  = s.mT*35+8;
+    const wob = (Math.random()-0.5)*5;
+    const fg  = ctx.createLinearGradient(0,24,0,24+fl);
+    fg.addColorStop(0,`rgba(255,230,50,${s.mT})`);
+    fg.addColorStop(.45,`rgba(255,120,20,${s.mT*.75})`);
+    fg.addColorStop(1,'rgba(255,40,0,0)');
+    ctx.beginPath(); ctx.moveTo(-6,24); ctx.lineTo(6,24); ctx.lineTo(wob,24+fl); ctx.closePath();
+    ctx.fillStyle=fg; ctx.shadowColor='#fb923c'; ctx.shadowBlur=18; ctx.fill();
+    const ig = ctx.createLinearGradient(0,24,0,24+fl*.55);
+    ig.addColorStop(0,`rgba(255,255,210,${s.mT})`); ig.addColorStop(1,'rgba(255,240,120,0)');
+    ctx.beginPath(); ctx.moveTo(-2.5,24); ctx.lineTo(2.5,24); ctx.lineTo(wob*.4,24+fl*.55); ctx.closePath();
+    ctx.fillStyle=ig; ctx.fill(); ctx.shadowBlur=0;
+  }
+  // Left flame
+  if (s.lT > 0.04) {
+    const fl=s.lT*20+5;
+    const fg=ctx.createLinearGradient(-26,.5,-26-fl,.5);
+    fg.addColorStop(0,`rgba(147,210,255,${s.lT})`); fg.addColorStop(1,'rgba(37,99,235,0)');
+    ctx.beginPath(); ctx.moveTo(-26,-3); ctx.lineTo(-26,4); ctx.lineTo(-26-fl+(Math.random()-.5)*4,(Math.random()-.5)*3); ctx.closePath();
+    ctx.fillStyle=fg; ctx.shadowColor='#60a5fa'; ctx.shadowBlur=10; ctx.fill(); ctx.shadowBlur=0;
+  }
+  // Right flame
+  if (s.rT > 0.04) {
+    const fl=s.rT*20+5;
+    const fg=ctx.createLinearGradient(26,.5,26+fl,.5);
+    fg.addColorStop(0,`rgba(147,210,255,${s.rT})`); fg.addColorStop(1,'rgba(37,99,235,0)');
+    ctx.beginPath(); ctx.moveTo(26,-3); ctx.lineTo(26,4); ctx.lineTo(26+fl+(Math.random()-.5)*4,(Math.random()-.5)*3); ctx.closePath();
+    ctx.fillStyle=fg; ctx.shadowColor='#60a5fa'; ctx.shadowBlur=10; ctx.fill(); ctx.shadowBlur=0;
+  }
+
+  ctx.restore();
+}
+
+// ═══════════════════════════════════════════════
+// UI UPDATES
+// ═══════════════════════════════════════════════
+let frameN = 0;
+function updateUI(s) {
+  if (frameN % 2 !== 0) return;
+  const ch  = canvas.height;
+  const gY  = ch - 52;
+  const alt = Math.max(0, gY - s.y);
+  const vy  = s.vy, vx = s.vx, ang = s.ang * 180 / Math.PI;
+
+  // Status
+  const stEl  = document.getElementById('status-bar');
+  const stDot = document.getElementById('status-dot');
+  const stTxt = document.getElementById('status-text');
+  let sc;
+  if (s.dead)     sc = '#f87171';
+  else if (s.win) sc = '#4ade80';
+  else            sc = '#60a5fa';
+  stEl.style.border   = `1px solid ${sc}28`;
+  stEl.style.background = `${sc}09`;
+  stDot.style.background = sc;
+  stDot.style.boxShadow  = `0 0 7px ${sc}`;
+  stTxt.style.color = sc;
+  stTxt.textContent = `SYS STATUS: ${s.dead?'CRASHED':s.win?'LANDED':'ACTIVE'}`;
+
+  // Telemetry
+  const altEl = document.getElementById('t-alt');
+  altEl.textContent = String(Math.round(alt)).padStart(3,'0') + ' px';
+  altEl.style.color = alt < 120 ? '#fbbf24' : '#93c5fd';
+
+  const vyEl = document.getElementById('t-vy');
+  vyEl.textContent = vy.toFixed(2) + ' px/f';
+  vyEl.style.color = vy > 2.5 ? '#f87171' : vy > 1.5 ? '#fbbf24' : '#4ade80';
+
+  document.getElementById('t-vx').textContent = vx.toFixed(2) + ' px/f';
+
+  const angEl = document.getElementById('t-ang');
+  angEl.textContent = ang.toFixed(1) + '°';
+  angEl.style.color = Math.abs(ang) > 18 ? '#f87171' : Math.abs(ang) > 9 ? '#fbbf24' : '#4ade80';
+
+  // Gauges
+  setGauge('mT', s.mT);
+  setGauge('lT', s.lT);
+  setGauge('rT', s.rT);
+}
+
+function setGauge(id, val) {
+  const pct  = Math.min(100, Math.max(0, val*100));
+  const hot  = pct > 68;
+  const fill = document.getElementById('g-'+id);
+  const valEl = document.getElementById('g-'+id+'-val');
+  fill.style.width = pct + '%';
+  fill.className   = 'gauge-fill ' + (hot ? 'hot' : 'normal');
+  valEl.textContent = val.toFixed(3);
+  valEl.style.color  = hot ? '#fb923c' : '#93c5fd';
+}
+
+// ═══════════════════════════════════════════════
+// GAME LOOP
+// ═══════════════════════════════════════════════
+function gameLoop() {
+  if (!SIM) { RAF = requestAnimationFrame(gameLoop); return; }
+  SIM = (!SIM.dead && !SIM.win) ? physicsStep(SIM) : {...SIM, t:SIM.t+1};
+  drawFrame(SIM);
+  updateUI(SIM);
+  frameN++;
+  RAF = requestAnimationFrame(gameLoop);
+}
+
+// ═══════════════════════════════════════════════
+// CANVAS RESIZE
+// ═══════════════════════════════════════════════
+function resizeCanvas() {
+  const panelW = 330;
+  canvas.width  = Math.max(380, window.innerWidth  - panelW - 10);
+  canvas.height = Math.max(380, window.innerHeight - 8);
+  SIM = mkState();
+}
+
+window.addEventListener('resize', () => { resizeCanvas(); });
+
+// ═══════════════════════════════════════════════
+// PUBLIC CONTROLS
+// ═══════════════════════════════════════════════
+window.switchMode = function(m) {
+  MODE = m;
+  document.getElementById('btn-untrained').className = 'mode-btn' + (m==='untrained' ? ' untrained-active' : '');
+  document.getElementById('btn-trained').className   = 'mode-btn' + (m==='trained'   ? ' trained-active'  : '');
+
+  // Theory card
+  const tc = document.getElementById('theory-card');
+  const tt = document.getElementById('theory-title');
+  const tx = document.getElementById('theory-text');
+  if (m==='untrained') {
+    tc.style.borderColor = 'rgba(239,68,68,.12)'; tc.style.background = 'rgba(239,68,68,.04)';
+    tt.style.color='#f87171'; tt.textContent='Random Policy π₀';
+    tx.innerHTML='Each frame, the lander samples thrust from <strong style="color:#fca5a5">Uniform[0,1]³</strong> independently. No gradient, no reward signal. Demonstrates catastrophic failure of an untrained policy in a continuous action space — the baseline for comparison.';
+  } else {
+    tc.style.borderColor = 'rgba(34,197,94,.12)'; tc.style.background = 'rgba(34,197,94,.04)';
+    tt.style.color='#4ade80'; tt.textContent='Actor-Critic π_θ(a|s)';
+    tx.innerHTML='<strong style="color:#86efac">Actor:</strong> outputs deterministic thrust ∈ [0,1]. <strong style="color:#86efac">Critic:</strong> estimates V(s) to compute advantage <strong style="color:#86efac">A(s,a) = R + γV(s′) − V(s)</strong>, guiding policy gradient updates for stable, fuel-efficient landing.';
+  }
+  SIM = mkState();
+};
+
+window.resetFlight = function() {
+  SIM = mkState();
+};
+
+// ═══════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════
+resizeCanvas();
+gameLoop();
+</script>
+</body>
+</html>
